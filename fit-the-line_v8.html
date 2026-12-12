@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fit the line (HNI44A, lesson 1)</title>
+<style>
+  :root { --ink:#1B2A41; --body:#1F2937; --muted:#5B6472; --card:#F3F5F8; --line:#D6DBE3;
+          --navy:#1F4E79; --teal:#0F766E; --amber:#B45309; --green:#3B6E22; --red:#9F1239; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: Arial, Helvetica, sans-serif; color: var(--body); background: #fff; }
+  header { padding: 18px 28px 4px; }
+  .kicker { color: var(--green); font-weight: bold; font-size: 13px; letter-spacing: .08em; text-transform: uppercase; }
+  h1 { margin: 6px 0 2px; font-size: 28px; color: var(--ink); }
+  header p { margin: 4px 0 0; color: var(--muted); font-size: 16px; }
+  main { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(300px, 1fr); gap: 22px; padding: 14px 28px 28px; }
+  .card { background: var(--card); padding: 16px 18px; margin-bottom: 16px; }
+  .card h2 { margin: 0 0 10px; font-size: 13px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  svg { width: 100%; height: auto; background: #fff; display: block; }
+  .ctrl { display: grid; grid-template-columns: 120px 1fr 120px; align-items: center; gap: 10px; margin: 12px 0 2px; font-size: 18px; }
+  input[type=range] { width: 100%; accent-color: var(--navy); height: 28px; }
+  input[type=text] { font: inherit; font-size: 18px; padding: 5px 7px; border: 1px solid var(--line); width: 100%; }
+  input.invalid { border: 2px solid var(--red); background: #FDF2F4; }
+  .err { color: var(--red); font-size: 14px; min-height: 18px; margin: 0 0 4px 130px; }
+  .formula { font-size: 24px; font-weight: bold; color: var(--ink); margin: 2px 0 4px; overflow-wrap: anywhere; }
+  .sse { font-size: 44px; font-weight: bold; color: var(--red); line-height: 1.1; }
+  .small { font-size: 15px; color: var(--muted); }
+  table { border-collapse: collapse; width: 100%; font-size: 16px; }
+  th, td { padding: 5px 6px; text-align: center; border-bottom: 1px solid var(--line); }
+  th { background: var(--ink); color: #fff; }
+  tr.off td { color: #A0A7B2; }
+  tfoot td { font-weight: bold; background: #E6EAF0; }
+  button { font: inherit; font-size: 16px; padding: 7px 12px; border: 1px solid var(--navy); background: #fff; color: var(--navy); cursor: pointer; }
+  button.primary { background: var(--navy); color: #fff; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; font-size: 16px; }
+  .ok { color: var(--teal); font-weight: bold; }
+  .bad { color: var(--red); font-weight: bold; }
+  .lecturer { background: #FDF6EC; }
+  @media (max-width: 900px) {
+    main { grid-template-columns: 1fr; padding: 10px 14px 20px; }
+    header { padding: 14px 14px 2px; } h1 { font-size: 22px; }
+    .ctrl { grid-template-columns: 90px 1fr 92px; font-size: 16px; }
+    .err { margin-left: 0; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="kicker">Experiment · Introduction to AI Technologies · Lesson 1</div>
+  <h1>Fit the line: find the smallest total squared error</h1>
+  <p>Time to analyse a file and advise the client (hours) against the lawyer's experience (years). Fictitious teaching data. Every choice of a and b is a candidate model f(x) = ax + b.</p>
+</header>
+<main>
+  <section>
+    <div class="card" style="padding:10px">
+      <svg id="plot" viewBox="0 0 760 490" role="img" aria-label="The five observations, your line and its residuals"></svg>
+    </div>
+    <div class="card">
+      <h2>Your model</h2>
+      <div class="formula" id="formula"></div>
+      <div class="ctrl"><label for="a">a (slope)</label>
+        <input id="a" type="range" min="-3" max="0" step="0.01">
+        <input id="aTxt" type="text" inputmode="decimal" aria-label="a, typed value"></div>
+      <div class="err" id="aErr" role="alert"></div>
+      <div class="ctrl"><label for="b">b (intercept)</label>
+        <input id="b" type="range" min="30" max="55" step="0.1">
+        <input id="bTxt" type="text" inputmode="decimal" aria-label="b, typed value"></div>
+      <div class="err" id="bErr" role="alert"></div>
+      <div class="small">Sliders move in steps of 0.01 (a) and 0.1 (b). You may also type a value (rounded to 6 decimals): a between −3 and 0, b between 30 and 55.</div>
+      <div class="row">
+        <label><input type="checkbox" id="three"> Use only the 3 cases of the hand calculation (x = 2, 10, 20)</label>
+      </div>
+      <div class="row"><span class="small">Check the slides:</span>
+        <button id="presetA">Candidate A: −x + 38</button>
+        <button id="presetB">Candidate B: −1.5x + 42</button>
+      </div>
+    </div>
+  </section>
+  <section>
+    <div class="card">
+      <h2>Total squared error</h2>
+      <div class="sse" id="sse"></div>
+      <div class="small">E(a, b) = sum of (y − f(x))² over the <span id="nCases">5</span> cases · lower is better</div>
+    </div>
+    <div class="card">
+      <h2>Residuals</h2>
+      <table aria-label="Residuals per case">
+        <thead><tr><th>x</th><th>y</th><th>f(x)</th><th>y − f(x)</th><th>(y − f(x))²</th></tr></thead>
+        <tbody id="tbody"></tbody>
+        <tfoot><tr><td colspan="4">Total</td><td id="tot"></td></tr></tfoot>
+      </table>
+    </div>
+    <div class="card">
+      <h2>Hand calculation: a new case</h2>
+      <div class="row">A lawyer with 12 years of experience receives a new file. Compute f(12) for your line by hand, then check.</div>
+      <div class="row"><label for="hand">f(12) =</label>
+        <input type="text" id="hand" inputmode="decimal" style="width:130px" aria-label="Your hand calculation of f(12)">
+        <button id="checkBtn" class="primary">Check</button></div>
+      <div id="handMsg" class="row" role="status"></div>
+      <div class="small">Report to the lecturer: a, b, your total squared error, and f(12). For the contest: use all five cases, slider values only, and a correct check.</div>
+    </div>
+    
+  </section>
+</main>
+<script>
+(function () {
+  "use strict";
+  const LECTURER = false;
+  const DATA = [[2, 41], [5, 34], [10, 25], [15, 18], [20, 10]];   // illustrative data from the course slides
+  const HAND = [2, 10, 20];
+  const LIM = { a: [-3, 0], b: [30, 55] };
+  const $ = (id) => document.getElementById(id);
+  const state = { a: -1, b: 38, three: false };
+
+  // One formatter everywhere: the value that is USED is the value that is SHOWN (up to 6 decimals, no trailing zeros).
+  const fmtParam = (v) => { const s = (+v.toFixed(6)).toString(); return s.replace("-", "−"); };
+  const fmt = (v, d) => (v < 0 ? "−" : "") + Math.abs(v).toFixed(d);
+  const parse = (s) => {
+    const t = String(s).trim().replace(/−/g, "-").replace(",", ".");
+    if (t === "" || !/^[-+]?(\d+\.?\d*|\.\d+)$/.test(t)) return NaN;
+    return parseFloat(t);
+  };
+  const cases = () => DATA.map(([x, y]) => ({ x, y, on: !state.three || HAND.includes(x) }));
+  const active = () => cases().filter((c) => c.on);
+  const f = (x) => state.a * x + state.b;
+  const sse = (a, b, pts) => pts.reduce((s, c) => s + (c.y - (a * c.x + b)) ** 2, 0);
+
+
+  // ----- plot -----
+  const W = 760, H = 490, M = { l: 70, r: 20, t: 48, b: 60 }, X0 = 0, X1 = 22, Y0 = 0, Y1 = 60;
+  const sx = (x) => M.l + (x - X0) / (X1 - X0) * (W - M.l - M.r);
+  const sy = (y) => H - M.b - (y - Y0) / (Y1 - Y0) * (H - M.t - M.b);
+  const NS = "http://www.w3.org/2000/svg";
+  function el(tag, attrs, text) {
+    const e = document.createElementNS(NS, tag);
+    for (const k in attrs) e.setAttribute(k, attrs[k]);
+    if (text !== undefined) e.textContent = text;
+    return e;
+  }
+  function draw() {
+    const svg = $("plot");
+    while (svg.firstChild) svg.removeChild(svg.firstChild);
+    const defs = el("defs", {}), cp = el("clipPath", { id: "plotArea" });
+    cp.appendChild(el("rect", { x: sx(X0), y: sy(Y1), width: sx(X1) - sx(X0), height: sy(Y0) - sy(Y1) }));
+    defs.appendChild(cp); svg.appendChild(defs);
+    for (let x = 0; x <= 20; x += 5) {
+      svg.appendChild(el("line", { x1: sx(x), x2: sx(x), y1: sy(Y0), y2: sy(Y1), stroke: "#E5E7EB" }));
+      svg.appendChild(el("text", { x: sx(x), y: sy(Y0) + 24, "text-anchor": "middle", "font-size": 17, fill: "#1F2937" }, x));
+    }
+    for (let y = 0; y <= 60; y += 10) {
+      svg.appendChild(el("line", { x1: sx(X0), x2: sx(X1), y1: sy(y), y2: sy(y), stroke: "#E5E7EB" }));
+      svg.appendChild(el("text", { x: sx(X0) - 10, y: sy(y) + 6, "text-anchor": "end", "font-size": 17, fill: "#1F2937" }, y));
+    }
+    svg.appendChild(el("text", { x: (sx(X0) + sx(X1)) / 2, y: H - 12, "text-anchor": "middle", "font-size": 18, fill: "#1F2937" }, "experience x (years)"));
+    const cy = (sy(Y0) + sy(Y1)) / 2;
+    svg.appendChild(el("text", { x: 20, y: cy, "text-anchor": "middle", "font-size": 18, fill: "#1F2937", transform: `rotate(-90 20 ${cy})` }, "time y (hours)"));
+    const g = el("g", { "clip-path": "url(#plotArea)" });          // everything data-related is clipped to the plot area
+    g.appendChild(el("line", { x1: sx(X0), y1: sy(f(X0)), x2: sx(X1), y2: sy(f(X1)), stroke: "#0F766E", "stroke-width": 4 }));
+
+    active().forEach((c) => g.appendChild(el("line", { x1: sx(c.x), x2: sx(c.x), y1: sy(c.y), y2: sy(f(c.x)), stroke: "#9F1239", "stroke-width": 4 })));
+    cases().forEach((c) => g.appendChild(el("circle", { cx: sx(c.x), cy: sy(c.y), r: 8, fill: c.on ? "#1F4E79" : "#fff", stroke: "#1F4E79", "stroke-width": 2.5 })));
+    svg.appendChild(g);
+    svg.appendChild(el("line", { x1: sx(X0), x2: sx(X1), y1: sy(Y0), y2: sy(Y0), stroke: "#5B6472", "stroke-width": 1.5 }));
+    svg.appendChild(el("line", { x1: sx(X0), x2: sx(X0), y1: sy(Y0), y2: sy(Y1), stroke: "#5B6472", "stroke-width": 1.5 }));
+    const lg = [["#0F766E", "your line", ""], ["#9F1239", "residual y − f(x)", ""]];
+        let lx = M.l;                                    // legend in a row ABOVE the plot area: never over the data
+    lg.forEach(([c, t, d]) => {
+      svg.appendChild(el("line", { x1: lx, x2: lx + 36, y1: 22, y2: 22, stroke: c, "stroke-width": 4, "stroke-dasharray": d }));
+      svg.appendChild(el("text", { x: lx + 44, y: 28, "font-size": 17, fill: "#1F2937" }, t));
+      lx += 44 + t.length * 8.6 + 26;
+    });
+  }
+
+  function render() {
+    const ax = state.a === -1 ? "−x" : state.a === 1 ? "x" : `${fmtParam(state.a)}x`;
+    $("formula").textContent = `f(x) = ${ax} + ${fmtParam(state.b)}`;
+    if (document.activeElement !== $("aTxt")) $("aTxt").value = fmtParam(state.a);
+    if (document.activeElement !== $("bTxt")) $("bTxt").value = fmtParam(state.b);
+    $("a").value = state.a; $("b").value = state.b;
+    const tb = $("tbody"); tb.innerHTML = "";
+    cases().forEach((c) => {
+      const r = c.y - f(c.x), tr = document.createElement("tr");
+      if (!c.on) tr.className = "off";
+      [c.x, c.y, fmt(f(c.x), 4), fmt(r, 4), c.on ? (r * r).toFixed(4) : "not used"].forEach((v) => {
+        const td = document.createElement("td"); td.textContent = v; tr.appendChild(td);
+      });
+      tb.appendChild(tr);
+    });
+    const e = sse(state.a, state.b, active());
+    $("sse").textContent = e.toFixed(4); $("tot").textContent = e.toFixed(4);
+    $("nCases").textContent = active().length;
+    $("handMsg").textContent = "";
+        draw();
+  }
+
+  // ----- input handling with validation -----
+  function setParam(p, raw, fromText) {
+    const v = typeof raw === "number" ? raw : parse(raw);
+    const [lo, hi] = LIM[p], box = $(p + "Txt"), err = $(p + "Err");
+    if (!Number.isFinite(v)) { box.classList.add("invalid"); $("handMsg").textContent = ""; err.textContent = `Not a number. Type e.g. −1.5. The model still uses ${p} = ${fmtParam(state[p])}.`; return; }
+    if (v < lo || v > hi) { box.classList.add("invalid"); $("handMsg").textContent = ""; err.textContent = `Out of range (${fmtParam(lo)} to ${fmtParam(hi)}). The model still uses ${p} = ${fmtParam(state[p])}.`; return; }
+    box.classList.remove("invalid"); err.textContent = "";
+    state[p] = Number(v.toFixed(6));
+    if (!fromText) box.value = fmtParam(state[p]);
+    render();
+  }
+  $("a").addEventListener("input", (e) => setParam("a", +e.target.value, false));
+  $("b").addEventListener("input", (e) => setParam("b", +e.target.value, false));
+  ["a", "b"].forEach((p) => {
+    $(p + "Txt").addEventListener("input", (e) => setParam(p, e.target.value, true));
+    $(p + "Txt").addEventListener("blur", () => { if (!$(p + "Txt").classList.contains("invalid")) $(p + "Txt").value = fmtParam(state[p]); });
+  });
+  function preset(a, b) { state.a = a; state.b = b; ["a", "b"].forEach((p) => { $(p + "Txt").classList.remove("invalid"); $(p + "Err").textContent = ""; $(p + "Txt").value = fmtParam(state[p]); }); render(); }
+  $("presetA").addEventListener("click", () => preset(-1, 38));
+  $("presetB").addEventListener("click", () => preset(-1.5, 42));
+  $("three").addEventListener("change", (e) => { state.three = e.target.checked; render(); });
+
+  // ----- hand calculation for a NEW input (x = 12 is not in the table) -----
+  $("checkBtn").addEventListener("click", () => {
+    const v = parse($("hand").value), truth = f(12), msg = $("handMsg");
+    if (["aTxt", "bTxt"].some(id => $(id).classList.contains("invalid"))) { msg.innerHTML = '<span class="bad">Correct the parameter input first.</span>'; return; }
+    if (!Number.isFinite(v)) { msg.innerHTML = '<span class="bad">Enter a number first.</span>'; return; }
+    // tolerance: rounding to two decimals is accepted, nothing more
+    if (Math.abs(v - truth) <= 0.005 + 1e-9) msg.innerHTML = `<span class="ok">Correct: f(12) = 12 × (${fmtParam(state.a)}) + ${fmtParam(state.b)} = ${fmt(truth, 4)}. This report counts.</span>`;
+    else msg.innerHTML = '<span class="bad">Not correct — this report does not count yet. Recompute 12a + b with your own a and b.</span>';
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>
